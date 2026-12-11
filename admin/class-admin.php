@@ -414,7 +414,8 @@ class Admin
         $pay_provider_attr = isset( $pay_provider_map[ $sec_slug ] )
             ? ' data-picky-pay-provider="' . esc_attr( $pay_provider_map[ $sec_slug ] ) . '"'
             : '';
-        $html  = '<article class="' . esc_attr( $card_cls ) . '" id="' . esc_attr( 'picky-section-' . $sec_slug ) . '"' . $pay_provider_attr . ( $pro_locked ? ' data-picky-pro-locked="1" inert' : '' ) . '>';
+        // No inert on Lite stubs — Go Pro link must stay clickable; there are no form fields inside.
+        $html  = '<article class="' . esc_attr( $card_cls ) . '" id="' . esc_attr( 'picky-section-' . $sec_slug ) . '"' . $pay_provider_attr . ( $pro_locked ? ' data-picky-pro-locked="1"' : '' ) . '>';
         $html .= '<div class="picky-int-card__preview">';
         $html .= $logo;
         // Single corner badge only — Pro lock OR connection status, never both.
@@ -431,10 +432,15 @@ class Admin
         if ( $desc !== '' ) {
             $html .= '<p class="picky-int-card__desc">' . esc_html( $desc ) . '</p>';
         }
-        if ( ! $pro_locked ) {
-            $html .= $this->picky_settings_section_integration_strip( $sec_slug, $settings );
+        if ( $pro_locked ) {
+            // Lite: card is an upsell stub only — no Configure drawer, no real form fields.
+            $html .= $this->picky_render_pro_upsell_inline(
+                __( 'Available in PickyBooking Pro. Install the separate Pro plugin to configure this integration.', 'pickybooking' )
+            );
+            $html .= '</div></article>';
+            return $html;
         }
-        // Keep real Configure control (inactive via inert / CSS when Pro-locked).
+        $html .= $this->picky_settings_section_integration_strip( $sec_slug, $settings );
         $html .= '<details class="picky-int-card__config">';
         $html .= '<summary class="picky-int-card__summary">' . esc_html__( 'Configure', 'pickybooking' ) . '</summary>';
         $html .= '<div class="picky-int-card__fields">';
@@ -532,7 +538,7 @@ class Admin
                 'form_message'               => __( 'Short reassurance under the main button (e.g. “We reply within 15 minutes”). Keep it one line if possible.', 'pickybooking' ),
                 'picky_group_form_email_flags' => __( 'Consent stores legal text you provide. Customer email requires the email field to be visible and filled.', 'pickybooking' ),
                 'form_confirm_text'          => __( 'HTML snippet next to the checkbox (links allowed). Shown only when consent is enabled.', 'pickybooking' ),
-                'form_thx'                   => __( 'Shown after a successful unpaid booking or after payment redirect success. Leave empty for the built-in message.', 'pickybooking' ),
+                'form_thx'                   => __( 'Shown inside the booking modal after a successful request (or payment return). Leave empty for the built-in “You’re all set!” message.', 'pickybooking' ),
                 'form_email'                 => __( 'Where admin copies of bookings go. Must be a valid address; falls back to the site admin email if empty.', 'pickybooking' ),
                 'send_sms'                   => __( 'Sends one SMS per booking to the phone below using Vonage REST. Costs money per message—disable when not needed.', 'pickybooking' ),
                 'sms_key'                    => __( 'Vonage “API key” from the dashboard. Together with the secret it authorizes balance checks on save.', 'pickybooking' ),
@@ -711,7 +717,8 @@ class Admin
                     }
                     $picky_field_pro_locked = Edition::is_pro_locked_section( $sec_slug );
                     $output .= $this->picky_integration_card_open_html( $field, $settings, $section_help );
-                    $picky_int_card_open = true;
+                    // Stub cards close themselves (no Configure / fields). Real cards stay open for children.
+                    $picky_int_card_open = ! $picky_field_pro_locked;
                 } elseif ( $tab === '5' && in_array( $sec_slug, array( 'picky_sec_pay_woocommerce', 'picky_sec_pay_stripe', 'picky_sec_pay_paypal' ), true ) ) {
                     if ( $picky_pay_card_open ) {
                         $output_tab_5_fake .= '</div></details></div></article>';
@@ -730,7 +737,7 @@ class Admin
                     }
                     $picky_field_pro_locked = Edition::is_pro_locked_section( $sec_slug );
                     $output .= $this->picky_integration_card_open_html( $field, $settings, $section_help );
-                    $picky_pay_card_open = true;
+                    $picky_pay_card_open = ! $picky_field_pro_locked;
                 } elseif ( $tab === '3' && $sec_slug !== 'picky_sec_sms_intro' ) {
                     if ( ! empty( $picky_sms_card_open ) ) {
                         $output_tab_3_fake .= '</div></details></div></article>';
@@ -742,7 +749,7 @@ class Admin
                     }
                     $picky_field_pro_locked = Edition::is_pro_locked_section( $sec_slug );
                     $output .= $this->picky_integration_card_open_html( $field, $settings, $section_help );
-                    $picky_sms_card_open = true;
+                    $picky_sms_card_open = ! $picky_field_pro_locked;
                 } else {
                 $sec_pro_locked = Edition::is_pro_locked_section( $sec_slug );
                 // Online payment zone: badge/tip only — children use field-level / pro_values locks
@@ -812,6 +819,10 @@ class Admin
             }
 
             if ( 'settings_note' === $ftype ) {
+                // Lite Pro stub cards: omit real notes / links (no working Pro UI).
+                if ( ! empty( $picky_field_pro_locked ) ) {
+                    continue;
+                }
                 $tab = '';
                 if ( isset( $field['tab'] ) && $field['tab'] !== '' ) {
                     $tab = (string) $field['tab'];
@@ -859,6 +870,10 @@ class Admin
             }
 
             if ( 'integration_test_button' === $ftype ) {
+                // Lite Pro stub cards: omit Test Connection controls.
+                if ( ! empty( $picky_field_pro_locked ) ) {
+                    continue;
+                }
                 $tab = '';
                 if ( isset( $field['tab'] ) && $field['tab'] !== '' ) {
                     $tab = (string) $field['tab'];
@@ -996,6 +1011,46 @@ class Admin
             if ( isset( $field['tab'] ) && $field['tab'] !== '' ) {
                 $tab = (string) $field['tab'];
             }
+            // Section lock carries forward; individual fields may also set 'pro' => true.
+            $field_is_pro_locked = ! empty( $picky_field_pro_locked )
+                || ( ! empty( $field['pro'] ) && ! \Picky\Edition::allows( 'payments' ) && (string) ( $field['tab'] ?? '' ) === '5' )
+                || ( ! empty( $field['pro'] ) && ! empty( $field['pro_feature'] ) && ! \Picky\Edition::allows( (string) $field['pro_feature'] ) );
+            // Lite: never emit working Pro form controls — stub card children are skipped; field-level Pro is upsell-only.
+            if ( ! empty( $picky_field_pro_locked ) ) {
+                continue;
+            }
+            if ( $field_is_pro_locked ) {
+                $label = isset( $field['label'] ) ? (string) $field['label'] : '';
+                $output .= '<div id="picky-settings-field--' . esc_attr( (string) $slug ) . '" class="picky-settings-field--' . esc_attr( (string) $slug ) . ' picky-settings-group picky-settings-card is-pro-locked picky-settings-field--pro-locked picky-pro-stub-field" data-picky-pro-locked="1">';
+                $output .= '<div class="picky-settings-card__head">';
+                $output .= '<h3 class="picky-settings-card__title">' . esc_html( $label ) . ' ' . Edition::pro_badge_html() . '</h3>';
+                $output .= '</div>';
+                if ( isset( $field['description'] ) && (string) $field['description'] !== '' ) {
+                    $output .= '<div class="picky-settings-card__desc picky-settings-field-desc">' . wp_kses_post( (string) $field['description'] ) . '</div>';
+                }
+                $output .= $this->picky_render_pro_upsell_inline(
+                    __( 'This option is part of PickyBooking Pro (separate plugin).', 'pickybooking' )
+                );
+                $output .= '</div>';
+                if ( $tab === '1' ) {
+                    $output_tab_1_fake .= $output;
+                } elseif ( $tab === '2' ) {
+                    $output_tab_2_fake .= $output;
+                } elseif ( $tab === '3' ) {
+                    $output_tab_3_fake .= $output;
+                } elseif ( $tab === '4' ) {
+                    $output_tab_4_fake .= $output;
+                } elseif ( $tab === '5' ) {
+                    $output_tab_5_fake .= $output;
+                } elseif ( $tab === '6' ) {
+                    $output_tab_6_fake .= $output;
+                } elseif ( $tab === '12' ) {
+                    $output_tab_12_fake .= $output;
+                } elseif ( $tab === '' ) {
+                    $output_all .= $output;
+                }
+                continue;
+            }
             $setting = $this->option_name . '[' . $slug . ']';
             // Labels/after are translated where defined (__( ... , 'pickybooking' )); escape once at output.
             $label = isset( $field['label'] ) ? $field['label'] : '';
@@ -1016,21 +1071,10 @@ class Admin
             if ( $tab !== '12' ) {
                 $field_classes .= ' picky-settings-card';
             }
-            // Section lock carries forward; individual fields may also set 'pro' => true.
-            $field_is_pro_locked = ! empty( $picky_field_pro_locked )
-                || ( ! empty( $field['pro'] ) && ! \Picky\Edition::allows( 'payments' ) && (string) ( $field['tab'] ?? '' ) === '5' )
-                || ( ! empty( $field['pro'] ) && ! empty( $field['pro_feature'] ) && ! \Picky\Edition::allows( (string) $field['pro_feature'] ) );
-            if ( $field_is_pro_locked ) {
-                $field_classes .= ' is-pro-locked picky-settings-field--pro-locked';
-            }
-            $picky_disabled_attr = $field_is_pro_locked ? ' disabled' : '';
-            $output .= '<div id="picky-settings-field--' . esc_attr( (string) $slug ) . '" class="' . trim( $field_classes ) . '"' . ( $field_is_pro_locked ? ' data-picky-pro-locked="1"' : '' ) . '>';
+            $picky_disabled_attr = '';
+            $output .= '<div id="picky-settings-field--' . esc_attr( (string) $slug ) . '" class="' . trim( $field_classes ) . '">';
             $output .= '<div class="picky-settings-card__head">';
             $output .= '<h3 class="picky-settings-card__title"><label for="' . esc_attr( (string) $setting ) . '">' . esc_html( (string) $label );
-            if ( $field_is_pro_locked && empty( $picky_field_pro_locked ) ) {
-                // Field-level Pro lock (section itself may be Free).
-                $output .= ' ' . Edition::pro_badge_html();
-            }
             $output .= '</label></h3>';
             $output .= '</div>';
             // Checkbox descriptions are rendered beside the control (see checkbox branch).
@@ -3340,27 +3384,42 @@ class Admin
             $orders_revenue  = 0.0;
             $orders_currency = '';
             // Count by post_status; revenue summed only for paid orders so refunds/pending don't inflate totals.
-            $stats_q = new \WP_Query( array(
-                'post_type'      => 'picky_order',
-                'post_status'    => array( 'picky_reserved', 'picky_requests', 'reserved', 'requests', 'draft' ),
-                'posts_per_page' => -1,
-                'fields'         => 'ids',
-                'no_found_rows'  => true,
-            ) );
-            if ( ! empty( $stats_q->posts ) ) {
-                foreach ( $stats_q->posts as $oid ) {
-                    $oid = (int) $oid;
-                    $orders_total++;
-                    $st = (string) get_post_status( $oid );
-                    if ( $st === 'reserved' ) { $orders_reserved++; }
-                    elseif ( $st === 'requests' ) { $orders_requests++; }
-                    if ( (string) get_post_meta( $oid, '_picky_order_payment_status', true ) === 'paid' ) {
-                        $orders_revenue += (float) get_post_meta( $oid, '_picky_order_total', true );
-                        if ( $orders_currency === '' ) {
-                            $orders_currency = (string) get_post_meta( $oid, '_picky_order_currency', true );
-                        }
-                    }
-                }
+            /*
+             * Aggregate in SQL. The old loop did get_post_status + 3 get_post_meta per order
+             * (N+1), which took seconds with a few thousand orders (e.g. demo data).
+             */
+            global $wpdb;
+            $stats_statuses     = array( 'picky_reserved', 'picky_requests', 'reserved', 'requests', 'draft' );
+            $stats_placeholders = implode( ',', array_fill( 0, count( $stats_statuses ), '%s' ) );
+            // phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- one-off admin stats; placeholders built above.
+            $stats_counts = $wpdb->get_results(
+                $wpdb->prepare(
+                    "SELECT post_status, COUNT(*) AS n FROM {$wpdb->posts} WHERE post_type = 'picky_order' AND post_status IN ($stats_placeholders) GROUP BY post_status",
+                    $stats_statuses
+                )
+            );
+            $stats_paid = $wpdb->get_row(
+                $wpdb->prepare(
+                    "SELECT SUM( CAST( tot.meta_value AS DECIMAL(14,2) ) ) AS revenue, MAX( cur.meta_value ) AS currency
+                     FROM {$wpdb->posts} p
+                     INNER JOIN {$wpdb->postmeta} pay ON pay.post_id = p.ID AND pay.meta_key = '_picky_order_payment_status' AND pay.meta_value = 'paid'
+                     LEFT JOIN {$wpdb->postmeta} tot ON tot.post_id = p.ID AND tot.meta_key = '_picky_order_total'
+                     LEFT JOIN {$wpdb->postmeta} cur ON cur.post_id = p.ID AND cur.meta_key = '_picky_order_currency'
+                     WHERE p.post_type = 'picky_order' AND p.post_status IN ($stats_placeholders)",
+                    $stats_statuses
+                )
+            );
+            // phpcs:enable
+            foreach ( (array) $stats_counts as $stats_row ) {
+                $stats_n        = (int) $stats_row->n;
+                $orders_total  += $stats_n;
+                // Orders are stored as picky_* statuses; legacy rows may still use the bare names.
+                if ( in_array( $stats_row->post_status, array( 'picky_reserved', 'reserved' ), true ) ) { $orders_reserved += $stats_n; }
+                elseif ( in_array( $stats_row->post_status, array( 'picky_requests', 'requests' ), true ) ) { $orders_requests += $stats_n; }
+            }
+            if ( $stats_paid ) {
+                $orders_revenue  = (float) $stats_paid->revenue;
+                $orders_currency = (string) $stats_paid->currency;
             }
             if ( $orders_currency === '' ) {
                 $stats_options   = Info::get_settings();
@@ -3556,6 +3615,13 @@ class Admin
                 $booking_id = absint( picky_request_query_value( 'booking_id' ) );
                 if ( $booking_id > 0 && get_post_type( $booking_id ) === 'picky_booking' ) {
                     $this->picky_render_booking_edit_embedded( $booking_id );
+                } elseif ( $active_tab !== (string) $i ) {
+                    /*
+                     * Calendar is heavy (a card per booking for the whole week, then wp_kses over
+                     * the HTML). Don't pre-render it hidden on every dashboard load — the tab
+                     * click loads it (see picky-admin.js, .picky-lazy-tab).
+                     */
+                    echo '<div class="picky-lazy-tab"><span class="spinner is-active"></span> ' . esc_html__( 'Loading calendar…', 'pickybooking' ) . '</div>';
                 } else {
                     $this->render_calendar( true );
                 }
@@ -4374,9 +4440,11 @@ class Admin
                 font-weight: 600;
             }
         ';
-        wp_register_style( 'picky-admin-menu-css', false, array(), $this->version );
-        wp_enqueue_style( 'picky-admin-menu-css' );
-        wp_add_inline_style( 'picky-admin-menu-css', $css );
+        /*
+         * Print straight into <head>. Enqueuing here (admin_head) is too late: WP prints
+         * late styles in the footer, so the 64px PNG showed full size until load finished.
+         */
+        echo '<style id="picky-admin-menu-css">' . $css . '</style>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- static CSS.
     }
 
     /**
@@ -4771,6 +4839,25 @@ class Admin
         $out .= '<p class="picky-pro-stub-panel__text">' . esc_html( (string) $message ) . '</p>';
         $out .= '<p class="picky-pro-stub-panel__actions">';
         $out .= '<a class="button button-primary" href="' . esc_url( \Picky\Edition::PRO_URL ) . '" target="_blank" rel="noopener noreferrer">' . esc_html__( 'Learn about Pro', 'pickybooking' ) . '</a>';
+        $out .= '</p>';
+        $out .= '</div>';
+        return $out;
+    }
+
+    /**
+     * Compact Pro upsell (no inputs) for Lite stub cards / locked fields.
+     *
+     * @param string $message Short description.
+     * @return string
+     */
+    private function picky_render_pro_upsell_inline( $message = '' ) {
+        $message = $message !== ''
+            ? (string) $message
+            : __( 'Available in PickyBooking Pro.', 'pickybooking' );
+        $out  = '<div class="picky-pro-stub-inline">';
+        $out .= '<p class="picky-pro-stub-inline__text">' . esc_html( $message ) . '</p>';
+        $out .= '<p class="picky-pro-stub-inline__actions">';
+        $out .= '<a class="button button-primary" href="' . esc_url( \Picky\Edition::PRO_URL ) . '" target="_blank" rel="noopener noreferrer">' . esc_html__( 'Go Pro', 'pickybooking' ) . '</a>';
         $out .= '</p>';
         $out .= '</div>';
         return $out;
@@ -5749,7 +5836,8 @@ class Admin
             )
         );
         if ( ! empty( $all ) ) {
-            update_meta_cache( 'post', $all );
+            // One query for posts + one for meta instead of one get_post() per booking.
+            _prime_post_caches( $all, false, true );
         }
 
         $row_minutes = 30;

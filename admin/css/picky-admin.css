@@ -2313,6 +2313,21 @@ body.wp-admin .picky-sidebar-drag-helper {
 	font-size: 13px;
 	line-height: 1.5;
 }
+.picky-pro-stub-inline {
+	margin-top: 10px;
+}
+.picky-pro-stub-inline__text {
+	margin: 0 0 10px;
+	color: #64748b;
+	font-size: 13px;
+	line-height: 1.45;
+}
+.picky-pro-stub-inline__actions {
+	margin: 0;
+}
+.picky-settings-field--pro-locked.picky-pro-stub-field .picky-pro-stub-inline {
+	margin-top: 4px;
+}
 .picky-settings-tabs-header-btn .picky-pro-badge,
 .picky-settings-tabs-header-btn .picky-settings-nav-pro-badge {
 	margin-left: auto;
@@ -11141,4 +11156,20 @@ body:not(.picky-ai-enabled) .picky-ai-form-copy-btn {
 }
 .picky-element.type-icon .picky-icon-only-field .picky-bicon-picker-grid {
 	max-height: 200px;
+}
+
+/* Layout builder → "Temporary hold" / "Time until free" (Pro-only preview in Lite). */
+.picky-layout-item-hold.is-pro-locked {
+	cursor: not-allowed;
+}
+.picky-layout-item-hold.is-pro-locked label,
+.picky-layout-item-hold.is-pro-locked > .description:not(:last-child) {
+	opacity: 0.55;
+	pointer-events: none;
+	user-select: none;
+}
+.picky-layout-item-hold .picky-h3 .picky-pro-badge {
+	position: static;
+	margin-left: 6px;
+	vertical-align: middle;
 }

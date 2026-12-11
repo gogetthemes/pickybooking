@@ -1126,6 +1126,34 @@ $picky_builder_surface_id   = $picky_layout_embedded ? 'picky-builder-surface' :
                     </p>
                 </div>
 
+                <?php
+                /*
+                 * Pro-only: temporary item hold + "time until free" tooltip.
+                 * Lite shows a locked preview only — controls are disabled, have no name
+                 * attributes and nothing is saved or executed (WP.org guideline #5).
+                 */
+                ?>
+                <div class="picky-background-field picky-layout-item-hold picky-settings-field--pro-locked is-pro-locked" data-background="layout-item-hold" data-picky-pro-locked="1" aria-disabled="true">
+                    <h3 class="picky-h3"><?php esc_html_e( 'Temporary hold while booking', 'pickybooking' ); ?> <?php echo \Picky\Edition::pro_badge_html(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped in helper. ?></h3>
+                    <p class="description"><?php esc_html_e( 'When a guest opens the booking form, the chosen item is reserved for them for a few minutes. Other guests see it as busy until the booking is completed, the form is closed or the time runs out.', 'pickybooking' ); ?></p>
+                    <label style="display:block;margin-top:8px;">
+                        <input type="checkbox" disabled="disabled" />
+                        <?php esc_html_e( 'Hold the item while the guest completes the booking', 'pickybooking' ); ?>
+                    </label>
+                    <p style="margin:10px 0 0;">
+                        <label><strong><?php esc_html_e( 'Hold duration (minutes)', 'pickybooking' ); ?></strong></label><br />
+                        <input type="number" class="small-text" value="10" disabled="disabled" />
+                    </p>
+
+                    <h3 class="picky-h3" style="margin-top:18px;"><?php esc_html_e( 'Time until free', 'pickybooking' ); ?> <?php echo \Picky\Edition::pro_badge_html(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped in helper. ?></h3>
+                    <p class="description"><?php esc_html_e( 'Smart and Smart Map wizards only. After the guest picks a date and time, hovering a busy item shows how long until it becomes available — e.g. tennis courts or EV chargers. If the next slot is also booked, the time until the next free slot is shown.', 'pickybooking' ); ?></p>
+                    <label style="display:block;margin-top:8px;">
+                        <input type="checkbox" disabled="disabled" />
+                        <?php esc_html_e( 'Show “free in …” countdown tooltip on busy items', 'pickybooking' ); ?>
+                    </label>
+                    <p class="description"><?php echo wp_kses_post( \Picky\Edition::pro_tip_html( __( 'Temporary holds and the “time until free” tooltip are part of PickyBooking Pro.', 'pickybooking' ) ) ); ?></p>
+                </div>
+
                 <div class="picky-background-field picky-layout-event-mode" data-background="layout-event-mode">
                     <h3 class="picky-h3"><?php esc_html_e( 'Event schedule', 'pickybooking' ); ?></h3>
                     <p class="description"><?php esc_html_e( 'Calendar (default) lets guests pick a date and time. One-time event hides the calendar and books every seat for a single date and time you set here — weddings, one-off games, premieres.', 'pickybooking' ); ?></p>

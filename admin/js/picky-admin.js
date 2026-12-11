@@ -401,6 +401,20 @@
       return;
     }
 
+    // Lazy tab (Calendar is not pre-rendered when hidden): load it with a full page request.
+    if ($('.picky-settings-tab[data-tab="'+tab+'"]').find('.picky-lazy-tab').length > 0) {
+      e.preventDefault();
+      $('.picky-settings-tabs-header-btn').removeClass('active');
+      $btn.addClass('active');
+      $('.picky-settings-tab').hide();
+      $('.picky-settings-tab[data-tab="'+tab+'"]').show();
+      var lu = new URL(window.location.href);
+      ['layout_id', 'booking_id', 'order_id', 'paged', 's', 'orderby', 'order', 'post_status'].forEach(function(k){ lu.searchParams.delete(k); });
+      lu.searchParams.set('picky-tab', tab);
+      window.location.href = lu.pathname + lu.search;
+      return;
+    }
+
     e.preventDefault();
 
     $('.picky-settings-tabs-header-btn').removeClass('active');

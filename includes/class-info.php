@@ -30,7 +30,7 @@ class Info
      *
      * @var string
      */
-    const VERSION = '1.0.29';
+    const VERSION = '1.0.36';
 
     /**
      * The name for the entry in the options table.
@@ -92,7 +92,7 @@ class Info
 
         'form_message' => 'Manager will call you back',
         'form_confirm' => '1',
-        'form_confirm_text' => 'I\'m confirm that i give rights to use my personal data <a target="_blank" href="#">Link</a>',
+        'form_confirm_text' => 'I agree to the processing of my personal data. <a target="_blank" href="#">Privacy Policy</a>',
         'form_email' => '',
         'form_thx' => '',
         'send_customer_email' => '1',

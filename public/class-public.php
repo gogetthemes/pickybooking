@@ -45,6 +45,45 @@ class Public_Plugin {
     }
 
     /**
+     * Default thank-you copy after a successful booking (universal, no “call you back”).
+     *
+     * @return string Safe HTML for the success title block.
+     */
+    public function picky_default_form_thx_html() {
+        return '<span class="picky-form-thx-heading">' . esc_html__( "You're all set!", 'pickybooking' ) . '</span>'
+            . '<span class="picky-form-thx-sub">' . esc_html__( 'Your booking request has been received.', 'pickybooking' ) . '</span>';
+    }
+
+    /**
+     * Resolve thank-you HTML from layout options or the built-in default.
+     *
+     * @param array $options Layout options.
+     * @return string
+     */
+    public function picky_form_thx_content_html( $options ) {
+        if ( is_array( $options ) && isset( $options['form_thx'] ) && (string) $options['form_thx'] !== '' ) {
+            return wp_kses_post( (string) $options['form_thx'] );
+        }
+        return $this->picky_default_form_thx_html();
+    }
+
+    /**
+     * In-form success panel (replaces the old separate thank-you popup).
+     *
+     * @param array $options Layout options.
+     * @return string
+     */
+    public function picky_form_success_html( $options ) {
+        $html  = '<div class="picky-form-success" hidden>';
+        $html .= '<div class="picky-form-success-icon" aria-hidden="true"></div>';
+        $html .= '<div class="picky-form-thx-title picky-form-success-title">';
+        $html .= $this->picky_form_thx_content_html( $options );
+        $html .= '</div>';
+        $html .= '</div>';
+        return $html;
+    }
+
+    /**
      * Singular label for the reservable item ("Table" / "Room" / "Court" / …).
      * Falls back to the i18n default "Table" so existing sites keep current copy.
      *
@@ -1592,17 +1631,6 @@ class Public_Plugin {
 
                         $output .= '<div class="picky-form-back"></div>';
 
-                        $output .= '<div class="picky-form-thx">';
-                            $output .= '<div class="picky-close"></div>';
-                            $output .= '<div class="picky-form-thx-title">';
-                                if(isset($options['form_thx']) && $options['form_thx'] !== ''){
-                                    $output .= wp_kses_post( $options['form_thx'] );
-                                } else {
-                                    $output .= esc_html__( 'Thank You!', 'pickybooking' ) . '<br />' . esc_html__( 'We will call you back soon.', 'pickybooking' );
-                                }
-                            $output .= '</div>';
-                        $output .= '</div>';
-
                         $output .= '<form class="picky-form-booking">';
                             $output .= wp_nonce_field('send_book','_wpnonce',true,false);
                             $output .= '<input type="hidden" name="picky_layout_id" value="' . esc_attr( (string)$layout_id ) . '">';
@@ -1868,6 +1896,7 @@ class Public_Plugin {
 
                             $output .= $this->picky_wizard_footer_html( $picky_payment_required, $form_message );
                             $output .= '</div>'; // .picky-wizard
+                            $output .= $this->picky_form_success_html( $options );
 
                         $output .= '</form>';
                     $output .= '</div>'; 
@@ -2195,8 +2224,12 @@ class Public_Plugin {
     				            }
     			            $output .= '</div>';
 
-                            // Selection tray — appears at the bottom of the canvas when ≥1 item is selected.
-                            // Lets users multi-select before opening the form popup.
+                            // Close canvas wrapper before tray/overlays so overflow:hidden and
+                            // mobile display:none on .picky-draggable-wrap cannot hide the fixed tray.
+                            $output .= '</div>';
+
+                            // Selection tray — fixed bottom bar when ≥1 item is selected.
+                            // Must sit outside .picky-draggable-wrap (sibling of the canvas).
                             $output .= '<div class="picky-selection-tray" style="display:none;" aria-live="polite">';
                                 $output .= '<div class="picky-selection-tray-inner">';
                                     $output .= '<div class="picky-selection-tray-summary">';
@@ -2209,28 +2242,12 @@ class Public_Plugin {
                                 $output .= '</div>';
                             $output .= '</div>';
 
-                            // Close canvas wrapper before overlays/forms so .picky-draggable-wrap overflow does not clip popups.
-                            $output .= '</div>';
-
                         $output .= '<div class="picky-smart-booking-overlay" aria-hidden="true">';
 
                             // BACK
                             $output .= '<div class="picky-form-back"></div>';
 
-                            // THX
-                            $output .= '<div class="picky-form-thx">';
-                                $output .= '<div class="picky-close"></div>';
-                                $output .= '<div class="picky-form-thx-title">';
-                                    if(isset($options['form_thx']) && $options['form_thx'] !== ''){
-                                        $output .= wp_kses_post( $options['form_thx'] );
-                                    } else {
-                                        $output .= esc_html__( 'Thank You!', 'pickybooking' ) . '<br />' . esc_html__( 'We will call you back soon.', 'pickybooking' );
-                                    }
-                                $output .= '</div>';
-                            $output .= '</div>';
-
-
-                            // FORM
+                            // FORM (thank-you replaces form body in-place after submit)
                         $output .= '<form class="picky-form-booking picky-form-booking-second">';
                                 $output .= wp_nonce_field('send_book','_wpnonce',true,false);
                             $output .= '<input type="hidden" name="picky_layout_id" value="' . esc_attr( (string)$layout_id ) . '">';
@@ -2527,6 +2544,7 @@ class Public_Plugin {
 
                                 $output .= $this->picky_wizard_footer_html( $picky_payment_required, $form_message );
                                 $output .= '</div>'; // .picky-wizard
+                                $output .= $this->picky_form_success_html( $options );
                             $output .= '</form>';
 
                         $output .= '</div>'; // .picky-smart-booking-overlay

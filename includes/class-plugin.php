@@ -113,7 +113,7 @@ class Plugin
         $this->loader->add_filter('post_class', $plugin_admin, 'picky_post_row_new_class', 10, 3);
         $this->loader->add_action('admin_notices', $plugin_admin, 'render_new_booking_notice');
         $this->loader->add_action('load-edit.php', $plugin_admin, 'maybe_mark_picky_bookings_seen');
-        $this->loader->add_action('admin_enqueue_scripts', $plugin_admin, 'print_admin_menu_css');
+        $this->loader->add_action('admin_head', $plugin_admin, 'print_admin_menu_css');
         $this->loader->add_action('admin_enqueue_scripts', $plugin_admin, 'print_picky_new_row_css');
 
         $this->loader->add_action('load-post-new.php', $plugin_admin, 'redirect_new_layout');

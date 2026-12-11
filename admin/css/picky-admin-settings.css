@@ -4358,16 +4358,19 @@ body.picky-admin #picky-wrap-content.picky-settings-surface .picky-int-card__pre
 	opacity: 1;
 }
 body.picky-admin #picky-wrap-content.picky-settings-surface .picky-int-card--pro-locked {
-	cursor: not-allowed !important;
+	cursor: default;
 }
-body.picky-admin #picky-wrap-content.picky-settings-surface .picky-int-card--pro-locked .picky-int-card__preview > :not(.picky-pro-badge),
-body.picky-admin #picky-wrap-content.picky-settings-surface .picky-int-card--pro-locked .picky-int-card__body,
-body.picky-admin #picky-wrap-content.picky-settings-surface .picky-int-card--pro-locked .picky-int-card__config {
+/* Soften preview chrome; keep body + Go Pro fully interactive (Lite stubs have no forms). */
+body.picky-admin #picky-wrap-content.picky-settings-surface .picky-int-card--pro-locked .picky-int-card__preview > :not(.picky-pro-badge) {
 	opacity: 0.55;
 }
-body.picky-admin #picky-wrap-content.picky-settings-surface .picky-int-card--pro-locked .picky-int-card__body,
-body.picky-admin #picky-wrap-content.picky-settings-surface .picky-int-card--pro-locked .picky-int-card__config {
-	pointer-events: none;
+body.picky-admin #picky-wrap-content.picky-settings-surface .picky-int-card--pro-locked .picky-int-card__title,
+body.picky-admin #picky-wrap-content.picky-settings-surface .picky-int-card--pro-locked .picky-int-card__desc {
+	opacity: 0.85;
+}
+body.picky-admin #picky-wrap-content.picky-settings-surface .picky-int-card--pro-locked .picky-pro-stub-inline {
+	opacity: 1;
+	pointer-events: auto;
 }
 body.picky-admin #picky-wrap-content.picky-settings-surface .picky-int-card--stripe .picky-int-card__preview { background: #eef0ff; }
 body.picky-admin #picky-wrap-content.picky-settings-surface .picky-int-card--woocommerce .picky-int-card__preview { background: #f3e8ff; }

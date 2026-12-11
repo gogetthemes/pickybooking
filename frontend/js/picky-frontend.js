@@ -104,29 +104,7 @@
       var wrap = $(this);
 
       if(isSuccess){
-        wrap.find('.picky-form-booking').hide();
-        wrap.find('.picky-selection-tray').hide();
-
-        var thx = wrap.find('.picky-form-thx');
-        var titleElem = thx.find('.picky-form-thx-title');
-        if(titleElem.length){
-          thx.find('.picky-payment-thx-msg').remove();
-          titleElem.after('<p class="picky-payment-thx-msg" style="color:#16a34a;margin-top:10px;font-weight:bold;text-align:center;">' + msg + '</p>');
-        }
-
-        if(wrap.hasClass('picky-smart-booking-overlay')){
-          wrap.attr('aria-hidden', 'false');
-          if(!wrap.hasClass('picky-tables-wrap-second')){
-             wrap.find('.picky-form-back').show();
-          }
-          pickySetBookingModalOpen(true);
-        } else if (wrap.find('.picky-smart-booking-overlay').length) {
-          wrap.find('.picky-smart-booking-overlay').attr('aria-hidden', 'false');
-          wrap.find('.picky-form-back').show();
-          pickySetBookingModalOpen(true);
-        }
-
-        thx.fadeIn(150);
+        pickyShowBookingSuccess(wrap, { payment_msg: msg });
 
         window.pickyPaymentRefreshTimeout = setTimeout(function() {
           try {
@@ -263,6 +241,73 @@
     } catch (e) {}
   }
 
+  /**
+   * Show thank-you inside the same booking modal (not a second popup).
+   * @param {jQuery} wrap
+   * @param {{mail_warning?:string,time_limit_until?:string,payment_msg?:string}=} extras
+   */
+  function pickyShowBookingSuccess(wrap, extras) {
+    extras = extras || {};
+    var $form = wrap.find('.picky-form-booking').first();
+    if (!$form.length) { return; }
+    var $success = $form.find('.picky-form-success').first();
+    if (!$success.length) { return; }
+
+    $success.find('.picky-mail-warning, .picky-time-limit-thx, .picky-payment-thx-msg').remove();
+    if (extras.mail_warning) {
+      $success.append(
+        $('<p class="picky-mail-warning"></p>').text(String(extras.mail_warning))
+      );
+    }
+    if (extras.time_limit_until) {
+      var tlMsg = (pickyI18n && pickyI18n.time_limit_notice)
+        ? String(pickyI18n.time_limit_notice).replace('%s', extras.time_limit_until)
+        : ('Your visit time was adjusted to end at ' + extras.time_limit_until + ' due to an upcoming reservation.');
+      $success.append(
+        $('<p class="picky-time-limit-thx"></p>').text(tlMsg)
+      );
+    }
+    if (extras.payment_msg) {
+      $success.append(
+        $('<p class="picky-payment-thx-msg"></p>').text(String(extras.payment_msg))
+      );
+    }
+
+    $form.addClass('picky-form-is-success');
+    $success.removeAttr('hidden').show();
+    wrap.find('.picky-form-thx').hide();
+    pickyFindSelectionTray(wrap).stop(true, true).css('opacity', 1).hide();
+    try {
+      wrap.find('.picky-draggable .picky-element.picky-selected').removeClass('picky-selected');
+      if (typeof pickySetSelectedItems === 'function') {
+        pickySetSelectedItems(wrap, []);
+      } else {
+        wrap.removeData('pickySelectedItems');
+      }
+    } catch (eClearSel) {}
+
+    var $ov = wrap.find('.picky-smart-booking-overlay');
+    if ($ov.length) {
+      $ov.attr('aria-hidden', 'false');
+      wrap.find('.picky-form-back').show();
+    } else {
+      wrap.find('.picky-form-back').fadeIn(100);
+    }
+    pickySetBookingModalOpen(true);
+    $form.stop(true, true).show();
+  }
+
+  /** Clear in-form success state when closing / starting a new booking. */
+  function pickyResetBookingSuccess(wrap) {
+    var $form = wrap.find('.picky-form-booking');
+    $form.removeClass('picky-form-is-success');
+    $form.find('.picky-form-success')
+      .attr('hidden', 'hidden')
+      .hide()
+      .find('.picky-mail-warning, .picky-time-limit-thx, .picky-payment-thx-msg')
+      .remove();
+  }
+
   /** Top padding for scroll targets when #wpadminbar is fixed/sticky (matches note scroll). */
   function pickyScrollPadWithAdminBar(base){
     var pad = typeof base === 'number' ? base : 20;
@@ -299,6 +344,10 @@
     var el = $target[0];
     var $panel = $target.closest('.picky-form-booking, .picky-form-booking-second, .picky-form-thx');
     if($panel.length){
+      /* Hidden form (tray-only selection): never scroll the page to its off-screen offset. */
+      try {
+        if (!$panel.is(':visible')) { return; }
+      } catch (eHidden) {}
       var panel = $panel[0];
       if(panel.scrollHeight > panel.clientHeight + 2){
         var cr = el.getBoundingClientRect();
@@ -1637,13 +1686,15 @@
     var array_exclude_times_settings = [];
     var plusDate = 30;
 
-    datapicker.datepicker( "destroy" );
-    
+    if (!datapicker || !datapicker.length) { return; }
+    try { datapicker.datepicker('destroy'); } catch (eDestroyDp) {}
+
     array_exclude_times_settings = pickyParseExcludeAttr(datapicker.attr('data-time'));
 
-    if(datapicker.attr('data-maxdate').length > 0){
-      plusDate = parseInt(datapicker.attr('data-maxdate'));
-      if(typeof plusDate != 'number' || isNaN(plusDate)){
+    var maxDateRaw = datapicker.attr('data-maxdate');
+    if (maxDateRaw && String(maxDateRaw).length > 0) {
+      plusDate = parseInt(maxDateRaw, 10);
+      if (typeof plusDate != 'number' || isNaN(plusDate)) {
         plusDate = 30;
       }
     }
@@ -1740,17 +1791,17 @@
         }, 320);
       },
       beforeShowDay: function(dt) {
-        if(element.length > 0){
-          if(element.attr('data-date').length > 0){
-
-            array_exclude_dates = decodeURIComponent(element.attr('data-date'));
+        if(element && element.length > 0){
+          var elDates = element.attr('data-date');
+          if(elDates && String(elDates).length > 0){
+            array_exclude_dates = decodeURIComponent(elDates);
             array_exclude_dates = JSON.parse(array_exclude_dates);
-            array_exclude_dates_settings = decodeURIComponent(datapicker.attr('data-date'));
+            array_exclude_dates_settings = decodeURIComponent(datapicker.attr('data-date') || '%5B%5D');
             array_exclude_dates_settings = JSON.parse(array_exclude_dates_settings);
             array_exclude_dates = array_exclude_dates.concat(array_exclude_dates_settings);
           }
         } else { // on load mobile
-          array_exclude_dates_settings = decodeURIComponent(datapicker.attr('data-date'));
+          array_exclude_dates_settings = decodeURIComponent(datapicker.attr('data-date') || '%5B%5D');
           array_exclude_dates_settings = JSON.parse(array_exclude_dates_settings);
           array_exclude_dates = array_exclude_dates.concat(array_exclude_dates_settings);
         }
@@ -1763,6 +1814,645 @@
     wrap.find('#picky_booking_date').val('');
     pickyResetBookingStepFlow(wrap);
     pickyApplyOnceEvent(wrap);
+  }
+
+
+
+  /* ── Restored helpers (were missing from Lite build; required by classic tray/wizard) ── */
+
+  function pickyApplyAllowedSlotOptions(wrap, $sel, allowed){
+    if(!$sel || !$sel.length || !Array.isArray(allowed)){ return; }
+    wrap.data('pickyApplyingSlotHints', 1);
+    try {
+      var ph = $sel.attr('data-placeholder') || '';
+      var prev = ($sel.val() || '').toString();
+      /* Fall back to hidden / remembered / locked start so rebuilds don't wipe the clock. */
+      if(!prev && ($sel.is('#picky_booking_time_fake') || $sel.is('#picky_booking_time'))){
+        prev = (wrap.find('input#picky_booking_time').val() || '').toString();
+        if(!prev && typeof pickyGetSmartBookingTime === 'function'){
+          prev = (pickyGetSmartBookingTime(wrap) || '').toString();
+        }
+        if(!prev){
+          prev = (wrap.data('pickyLockedBookingTime') || '').toString();
+        }
+      }
+      var isStartSel = $sel.is('#picky_booking_time_fake') || $sel.is('#picky_booking_time');
+      var locked = isStartSel ? (wrap.data('pickyLockedBookingTime') || '').toString() : '';
+      if(isStartSel && !prev && locked){ prev = locked; }
+      pickyStripSelect2Shell($sel);
+      $sel.empty();
+      $sel.append($('<option>', { value: '', text: ph || '' }));
+      if(allowed.length === 0){
+        /* Keep the user's start even when the filtered list is empty
+           (e.g. longer service duration temporarily narrows valid_starts). */
+        if(isStartSel && prev){
+          $sel.append($('<option>', { value: prev, text: prev }));
+          $sel.val(prev);
+          wrap.find('input#picky_booking_time').val(prev);
+          pickyLockSmartBookingTime(wrap, prev);
+        }
+        if(pickyIsSmartLayoutNativeTimeSelect(wrap, $sel) || $sel.closest('.picky-slot-select-fallback').length){
+          $sel.addClass('picky-smart-time-native');
+          pickyStripSelect2Shell($sel);
+        } else {
+          $sel.removeClass('picky-smart-time-native');
+          $sel.select2(pickyBuildTimeSelect2Options($sel, ph));
+        }
+        pickySyncSmartTimeNativeEmptyClass($sel);
+        return;
+      }
+      var i, v;
+      for(i = 0; i < allowed.length; i++){
+        v = String(allowed[i]);
+        $sel.append($('<option>', { value: v, text: v }));
+      }
+      // Prefer wizard-stored selection when AJAX rebuilds options.
+      var $wiz = pickyWizardRoot(wrap);
+      var remembered = '';
+      if ($sel.is('#picky_booking_time_to')) {
+        remembered = ($wiz.attr('data-picky-selected-end') || '').toString();
+      } else {
+        remembered = ($wiz.attr('data-picky-selected-start') || locked || '').toString();
+      }
+      if(remembered && allowed.indexOf(remembered) !== -1){
+        $sel.val(remembered);
+      } else if(prev && allowed.indexOf(prev) !== -1){
+        $sel.val(prev);
+      } else if(isStartSel && prev){
+        /* Preserve chosen start even if not in the new intersection list. */
+        $sel.append($('<option>', { value: prev, text: prev }));
+        $sel.val(prev);
+      } else {
+        $sel.val('');
+        if ($sel.is('#picky_booking_time_to')) {
+          $wiz.removeAttr('data-picky-selected-end');
+        } else if (isStartSel) {
+          $wiz.removeAttr('data-picky-selected-start');
+        }
+      }
+      if(isStartSel && $sel.val()){
+        wrap.find('input#picky_booking_time').val($sel.val());
+        pickyLockSmartBookingTime(wrap, $sel.val());
+        if($wiz.length){ $wiz.attr('data-picky-selected-start', $sel.val()); }
+      }
+      if(pickyIsSmartLayoutNativeTimeSelect(wrap, $sel) || $sel.closest('.picky-slot-select-fallback').length){
+        $sel.addClass('picky-smart-time-native');
+        pickyStripSelect2Shell($sel);
+      } else {
+        $sel.removeClass('picky-smart-time-native');
+        $sel.select2(pickyBuildTimeSelect2Options($sel, ph));
+      }
+      pickySyncSmartTimeNativeEmptyClass($sel);
+    } finally {
+      setTimeout(function(){
+        wrap.removeData('pickyApplyingSlotHints');
+        wrap.data('pickySlotHintsReady', 1);
+        wrap.removeData('pickySlotHintsLoading');
+        pickyFlushSmartAvailabilityRefresh(wrap);
+        pickySyncAllSlotGrids(wrap);
+      }, 0);
+    }
+  }
+
+  function pickyApplyOnceEvent(wrap){
+    if(!pickyIsOnceEvent(wrap)){ return false; }
+    var dt = String(wrap.attr('data-event-date') || '').trim();
+    var tm = String(wrap.attr('data-event-time') || '').trim();
+    wrap.addClass('picky-event-once picky-smart-table-picker-visible');
+    wrap.find('#picky_booking_date').val(dt);
+    wrap.find('.picky-smart-map-date-input').val(dt);
+    wrap.find('input#picky_booking_time').val(tm);
+    var $fake = wrap.find('select#picky_booking_time_fake, select#picky_booking_time');
+    if($fake.length){
+      if(typeof pickyEnsureStartTimeOption === 'function'){
+        pickyEnsureStartTimeOption(wrap, $fake.first(), tm);
+      }
+      $fake.val(tm);
+    }
+    if(typeof pickyLockSmartBookingTime === 'function'){
+      pickyLockSmartBookingTime(wrap, tm);
+    }
+    wrap.find('.picky-chip-date').text(dt);
+    wrap.find('.picky-chip-time').text(tm);
+    wrap.find('.picky-booking-datetime-chip').addClass('picky-chip-visible');
+    return true;
+  }
+
+  function pickyApplySmartCanvasAvailability(wrap, serverAllowedMap){
+    pickyApplyCanvasAvailability(wrap, serverAllowedMap);
+  }
+
+  function pickyClearSmartMobileCanvasTableSummary(wrap){
+    if(!wrap || !wrap.length){ return; }
+    var $meta = wrap.find('.picky-booking-meta-compact');
+    if($meta.length){
+      $meta.hide();
+      $meta.find('.picky-table-summary-id').text('');
+      $meta.find('.picky-table-summary-datetime').text('');
+      $meta.find('.picky-table-summary-max').text('');
+    }
+    pickySetFreePeopleAmount(wrap, null);
+  }
+
+  function pickyFetchIntervalSlotHints(wrap, timeStartStr){
+    if(!pickyWrapUsesSlotHints(wrap)){ return; }
+    var dt = wrap.find('#picky_booking_date').val();
+    if(!dt){ return; }
+    var ppl = parseInt(wrap.find('#picky_booking_people').val(), 10);
+    if(isNaN(ppl) || ppl <= 0){ ppl = 1; }
+    // All selected tables (comma-separated). Server requires every one free
+    // for multi-select; a single last-unique was wrongly optimistic or empty.
+    var hintsUnique = pickyHintsUniqueForRequest(wrap);
+    var durationMin = (typeof pickyHintsDurationMinutes === 'function') ? pickyHintsDurationMinutes(wrap) : 0;
+    var reqGen = (parseInt(wrap.data('pickySlotHintsGen'), 10) || 0) + 1;
+    wrap.data('pickySlotHintsGen', reqGen);
+    if ((pickyBookingFormUsesStepFlow(wrap) || wrap.find('.picky-slot-grid').length || pickyIsSmartMapLayout(wrap)) && !timeStartStr) {
+      pickySlotGridSetLoading(wrap, true);
+    }
+    $.ajax({
+      type: 'POST',
+      url: (window.pickyAjax && window.pickyAjax.url) ? window.pickyAjax.url : '',
+      dataType: 'json',
+      data: {
+        action: 'picky_interval_slot_hints',
+        _wpnonce: wrap.find('input[name="_wpnonce"]').val(),
+        picky_layout_id: wrap.find('input[name="picky_layout_id"]').val() || '',
+        date: dt,
+        time_start: timeStartStr || '',
+        people: ppl,
+        hints_unique: hintsUnique,
+        duration_min: durationMin > 0 ? durationMin : ''
+      },
+      success: function(resp){
+        if (reqGen !== wrap.data('pickySlotHintsGen')) { return; }
+        if(!resp || !resp.success || !resp.data){
+          wrap.removeData('pickySlotHintsLoading');
+          wrap.removeData('pickySlotHintsSkipCanvas');
+          wrap.data('pickySlotHintsReady', 1);
+          pickySlotGridSetLoading(wrap, false);
+          pickySyncAllSlotGrids(wrap);
+          return;
+        }
+        var vs = resp.data.valid_starts || [];
+        var ve = resp.data.valid_ends || [];
+        // When a start is already chosen (timeStartStr), only refresh end options /
+        // keep that start — rebuilding valid_starts would clear the user's time
+        // (services duration / multi-select intersection).
+        if (timeStartStr) {
+          wrap.find('select#picky_booking_time_fake').each(function(){
+            pickyEnsureStartTimeOption(wrap, $(this), timeStartStr);
+          });
+          wrap.find('select#picky_booking_time').each(function(){
+            var $t = $(this);
+            if ($t.attr('id') === 'picky_booking_time_fake') { return; }
+            pickyEnsureStartTimeOption(wrap, $t, timeStartStr);
+          });
+          wrap.find('input#picky_booking_time').val(timeStartStr);
+          pickyLockSmartBookingTime(wrap, timeStartStr);
+          if (pickyWrapHasIntervalBooking(wrap)) {
+            wrap.find('select#picky_booking_time_to').each(function(){
+              pickyApplyAllowedSlotOptions(wrap, $(this), ve);
+            });
+          }
+          wrap.data('pickySlotHintsReady', 1);
+          wrap.removeData('pickySlotHintsLoading');
+          pickySlotGridSetLoading(wrap, false);
+          pickySyncAllSlotGrids(wrap);
+        } else {
+          // Server valid_starts is the source of truth (work hours + duration +
+          // buffers + selected tables). Do not paint client options first.
+          wrap.find('select#picky_booking_time_fake').each(function(){
+            pickyApplyAllowedSlotOptions(wrap, $(this), vs);
+          });
+          wrap.find('select#picky_booking_time').each(function(){
+            var $t = $(this);
+            if($t.attr('id') === 'picky_booking_time_fake'){ return; }
+            pickyApplyAllowedSlotOptions(wrap, $t, vs);
+          });
+          if(pickyWrapHasIntervalBooking(wrap)){
+            wrap.find('select#picky_booking_time_to').each(function(){
+              var $t = $(this);
+              var cached = $t.data('picky-orig-html');
+              if(typeof cached === 'undefined' || cached === ''){ return; }
+              wrap.data('pickyApplyingSlotHints', 1);
+              try {
+                pickyStripSelect2Shell($t);
+                $t.html(cached);
+                $t.val('');
+                if(pickyIsSmartLayoutNativeTimeSelect(wrap, $t)){
+                  $t.addClass('picky-smart-time-native');
+                  pickySyncSmartTimeNativeEmptyClass($t);
+                } else {
+                  $t.removeClass('picky-smart-time-native');
+                  $t.select2(pickyBuildTimeSelect2Options($t, $t.attr('data-placeholder') || ''));
+                }
+              } finally {
+                setTimeout(function(){ wrap.removeData('pickyApplyingSlotHints'); }, 0);
+              }
+            });
+          }
+        }
+        if(wrap.hasClass('picky-tables-wrap-second')){
+          wrap.removeData('pickySmartAvailRefreshPending');
+          pickySyncSmartHiddenBookingTime(wrap);
+          /* Service toggles only need slot/end options refreshed — not a
+             canvas reload (that flashes the floor plan behind the panel). */
+          if (wrap.data('pickySlotHintsSkipCanvas')) {
+            wrap.removeData('pickySlotHintsSkipCanvas');
+          } else {
+            refreshAvailableTablesSecond(wrap, false);
+          }
+        } else {
+          wrap.removeData('pickySlotHintsSkipCanvas');
+        }
+      },
+      error: function(){
+        if (reqGen !== wrap.data('pickySlotHintsGen')) { return; }
+        wrap.removeData('pickySlotHintsLoading');
+        wrap.removeData('pickySlotHintsSkipCanvas');
+        wrap.data('pickySlotHintsReady', 1);
+        pickySlotGridSetLoading(wrap, false);
+        pickySyncAllSlotGrids(wrap);
+      }
+    });
+  }
+
+  function pickyFlushSmartAvailabilityRefresh(wrap){
+    if(!wrap || !wrap.length || !wrap.hasClass('picky-tables-wrap-second')){ return; }
+    var pending = wrap.data('pickySmartAvailRefreshPending');
+    if(pending === undefined){ return; }
+    wrap.removeData('pickySmartAvailRefreshPending');
+    pickySyncSmartHiddenBookingTime(wrap);
+    refreshAvailableTablesSecond(wrap, pending === true);
+  }
+
+  function pickyGetCanvasBookingDateTime(wrap){
+    var dt = (wrap.find('#picky_booking_date').val() || '').toString();
+    var timeVal = '';
+    if(wrap.hasClass('picky-tables-wrap-second') && typeof pickyGetSmartBookingTime === 'function'){
+      timeVal = (pickyGetSmartBookingTime(wrap) || '').toString();
+    }
+    if(!timeVal){
+      timeVal = (wrap.find('select#picky_booking_time_fake').val() || '').toString();
+    }
+    if(!timeVal){
+      timeVal = (wrap.find('.picky-wizard select#picky_booking_time, .picky-slot-select-fallback select#picky_booking_time, select#picky_booking_time').not('#picky_booking_time_fake').first().val() || '').toString();
+    }
+    if(!timeVal){
+      timeVal = (wrap.find('input#picky_booking_time').val() || '').toString();
+    }
+    /*
+     * The wizard empties the time select while slot hints load. A one-time event has a
+     * fixed date/time, so fall back to it (otherwise availability/avatars never load).
+     */
+    if((!timeVal || !dt) && pickyIsOnceEvent(wrap)){
+      if(!dt){ dt = String(wrap.attr('data-event-date') || '').trim(); }
+      if(!timeVal){ timeVal = String(wrap.attr('data-event-time') || '').trim(); }
+    }
+    return { date: dt, time: timeVal };
+  }
+
+  function pickyGetSmartBookingTime(wrap){
+    if(!wrap || !wrap.length){ return ''; }
+    var tm = (wrap.find('input#picky_booking_time').val() || '').toString();
+    if(tm === ''){
+      tm = (wrap.find('select#picky_booking_time_fake').val() || '').toString();
+    }
+    if(tm === ''){
+      tm = (wrap.data('pickyLockedBookingTime') || '').toString();
+    }
+    return tm;
+  }
+
+  function pickyGetSmartSelectionDateTimeText(wrap){
+    if(!wrap || !wrap.length){ return ''; }
+    var dt = wrap.find('#picky_booking_date').val() || '';
+    var tm = wrap.find('#picky_booking_time').val() || '';
+    var tmTo = wrap.find('#picky_booking_time_to').val() || '';
+    if(!dt && !tm){ return ''; }
+    if(dt && tm){
+      if(tmTo){ return dt + ' ' + tm + ' - ' + tmTo; }
+      return dt + ' ' + tm;
+    }
+    return dt || tm;
+  }
+
+  function pickyInitSmartMapDock(wrap){
+    if(!pickyIsSmartMapLayout(wrap)){ return; }
+    var $rel = wrap.find('> .picky-relative').first();
+    if(!$rel.length){ return; }
+    var $bar = $rel.find('.picky-smart-map-bar-wrap').first();
+    if(!$bar.length){ return; }
+
+    var $track = $rel.children('.picky-smart-map-sticky-track').first();
+    if(!$track.length){
+      $track = $rel.find('.picky-smart-map-sticky-track').first();
+    }
+    if(!$track.length){
+      $track = $('<div class="picky-smart-map-sticky-track" aria-hidden="true"></div>');
+    }
+    if(!$track.parent().is($rel)){
+      $rel.append($track);
+    }
+
+    var $dock = $track.children('.picky-smart-map-dock').first();
+    if(!$dock.length){
+      $dock = $rel.find('.picky-smart-map-dock').first();
+    }
+    if(!$dock.length){
+      $dock = $('<div class="picky-smart-map-dock"></div>').attr(
+        'aria-label',
+        pickyI18n.booking_controls ? String(pickyI18n.booking_controls) : ''
+      );
+    }
+    if(!$dock.parent().is($track)){
+      $track.append($dock);
+    }
+    if(!$bar.parent().hasClass('picky-smart-map-dock')){
+      $dock.append($bar);
+    }
+    requestAnimationFrame(function(){
+      requestAnimationFrame(function(){
+        $dock.addClass('is-entered');
+      });
+    });
+    // Time row is for calendar layouts only; one-time events keep hidden inputs.
+    if(pickyIsOnceEvent(wrap)){
+      wrap.find('.picky-smart-map-times, .picky-smart-map-field-date').css('display', 'none');
+    } else {
+      wrap.find('.picky-smart-map-times').css('display', 'flex');
+    }
+    wrap.find('#picky_booking_time_fake, #picky_booking_time_to').each(function(){
+      var $sel = $(this);
+      pickyStripSelect2Shell($sel);
+      $sel.addClass('picky-smart-time-native picky-smart-map-select');
+      pickySyncSmartTimeNativeEmptyClass($sel);
+    });
+  }
+
+  function pickyIsSmartLayoutNativeTimeSelect(wrap, $sel){
+    if(!wrap || !wrap.length || !$sel || !$sel.length){ return false; }
+    if(!wrap.hasClass('picky-tables-wrap-second')){ return false; }
+    var id = $sel.attr('id') || '';
+    if(id !== 'picky_booking_time_fake' && id !== 'picky_booking_time_to'){
+      return false;
+    }
+    // Smart Map dock: always native <select> — Select2 caret positioning is unreliable in the fixed bar.
+    if(pickyIsSmartMapLayout(wrap)){
+      return true;
+    }
+    var isMobileViewport = false;
+    try {
+      isMobileViewport = window.matchMedia && window.matchMedia('(max-width: 767px)').matches;
+    } catch(e){}
+    // Important: wrapper can keep "picky-mobile-*" classes from settings even on desktop.
+    // Native select is desired only on real mobile viewport; desktop must use Select2.
+    return !!isMobileViewport;
+  }
+
+  function pickyIsSmartMapLayout(wrap){
+    return !!(wrap && wrap.length && wrap.hasClass('picky-tables-wrap-smart-map'));
+  }
+
+  function pickyLockSmartBookingTime(wrap, tm){
+    if(!wrap || !wrap.length){ return; }
+    tm = (tm || '').toString();
+    if(tm){
+      wrap.data('pickyLockedBookingTime', tm);
+    } else {
+      wrap.removeData('pickyLockedBookingTime');
+    }
+  }
+
+  function pickyResetBookingStepFlow(wrap) {
+    if (!pickyBookingFormUsesStepFlow(wrap)) { return; }
+    var $wiz = pickyWizardRoot(wrap);
+    var start = parseInt($wiz.attr('data-picky-start-step'), 10);
+    if (wrap.hasClass('picky-tables-wrap-second') || $wiz.closest('form').attr('data-picky-wizard-smart') === '1') {
+      start = 2;
+    } else if (isNaN(start) || start < 1) {
+      start = 1;
+    }
+    pickyWizardGo(wrap, start);
+    if (pickyIsOnceEvent(wrap)) {
+      pickyApplyOnceEvent(wrap);
+      return;
+    }
+    wrap.find('.picky-booking-datetime-chip').removeClass('picky-chip-visible').attr('aria-expanded', 'false');
+    wrap.find('.picky-booking-datetime-chip .picky-chip-date').text('');
+    wrap.find('.picky-booking-datetime-chip .picky-chip-time').text('');
+  }
+
+  function pickySetSmartMobileCanvasTableSummary(wrap, $el){
+    if(!wrap || !wrap.length || !$el || !$el.length){ return; }
+    var $meta = wrap.find('.picky-booking-meta-compact');
+    if(!$meta.length){ return; }
+    var tid = $el.attr('data-id');
+    if(tid === undefined || tid === null || tid === ''){ return; }
+    var prefix = pickyTablePrefix;
+    // Prefer the admin-set custom display ID (mirrors canvas badge + booking
+    // title); fall back to the immutable data-id when no custom value is set.
+    var displayTid = (typeof pickyItemDisplayId === 'function') ? pickyItemDisplayId($el) : tid;
+    $meta.find('.picky-table-summary-id').text(prefix + String(displayTid || tid));
+    var maxS = $el.attr('data-max-seats');
+    var maxStr = '';
+    var m = parseInt(maxS, 10);
+    if(isNaN(m) || maxS === undefined || maxS === ''){
+      maxStr = pickyEmDash;
+    } else if(m <= 0){
+      maxStr = (pickyI18n.unlimited_seats !== undefined && String(pickyI18n.unlimited_seats) !== '') ? String(pickyI18n.unlimited_seats) : pickyEmDash;
+    } else {
+      maxStr = String(m);
+    }
+    var dtText = pickyGetSmartSelectionDateTimeText(wrap);
+    $meta.find('.picky-table-summary-datetime').text(dtText || pickyEmDash);
+    $meta.find('.picky-table-summary-max').text(maxStr);
+    $meta.show();
+  }
+
+  function pickySmartAvailabilityNoteSet(wrap, shouldShow){
+    if(!wrap || !wrap.length){ return; }
+    var $note = wrap.find('.picky-wizard-datetime-slots .picky-smart-availability-note, .picky-smart-availability-note').first();
+    if(!$note.length){ return; }
+    var canShow = !!shouldShow && wrap.hasClass('picky-smart-table-picker-visible');
+    if(canShow){
+      $note.stop(true, true).fadeIn(120, function(){
+        pickySmartSyncDatetimeHeights(wrap);
+      });
+    } else {
+      $note.stop(true, true).hide();
+      pickySmartSyncDatetimeHeights(wrap);
+    }
+  }
+
+  function pickySmartPickHintsApply(wrap){
+    if(!wrap || !wrap.length || !wrap.hasClass('picky-tables-wrap-second')){ return; }
+    pickySmartPickHintsClear(wrap);
+    var dt = wrap.find('#picky_booking_date').val();
+    var tm = wrap.find('#picky_booking_time').val();
+    if(!dt || !tm){
+      pickySmartAvailabilityNoteSet(wrap, false);
+      return;
+    }
+    // Only real bookable tables (same non-bookable set as admin / refreshAvailableTablesSecond).
+    // Walls are skipped in refresh so they never get .disabled — must not pulse here.
+    var hasAvailable = false;
+    wrap.find('.picky-draggable .picky-element').each(function(){
+      var $el = $(this);
+      var t = ($el.attr('data-type') || '').toString();
+      if(t === 'type-wall' || t === 'type-text' || t === 'type-shape' || t === 'type-icon'){ return; }
+      if($el.hasClass('disabled')){ return; }
+      if(!String($el.attr('data-unique') || '').trim()){ return; }
+      hasAvailable = true;
+    });
+    pickySmartAvailabilityNoteSet(wrap, hasAvailable);
+  }
+
+  function pickySmartPickHintsClear(wrap){
+    if(!wrap || !wrap.length){ return; }
+    wrap.find('.picky-draggable .picky-element').removeClass('picky-smart-pick-hint picky-smart-pick-hint-animate');
+  }
+
+  function pickySmartScrollToAvailabilityNote(wrap){
+    if(!wrap || !wrap.length || !wrap.hasClass('picky-tables-wrap-second')){ return; }
+    if(!wrap.hasClass('picky-smart-table-picker-visible')){ return; }
+    var $note = wrap.find('.picky-smart-availability-note').first();
+    if(!$note.length){ return; }
+    // ~20px breathing room below the viewport top; add fixed #wpadminbar height when present.
+    var pad = 20;
+    try {
+      var $ab = $('#wpadminbar');
+      if($ab.length && $ab.is(':visible')){
+        var pos = String($ab.css('position') || '').toLowerCase();
+        if(pos === 'fixed' || pos === 'sticky'){
+          pad += Math.round($ab.outerHeight() || 0);
+        }
+      }
+    } catch (e) {}
+    var padFinal = pad;
+    // Wait for note fade (120ms) and AJAX "complete" applyCanvasScale; then 2x rAF
+    // so offset() matches final layout. Do not call applyCanvasScale here — that reflows
+    // right before scroll and fights native smooth scroll.
+    setTimeout(function(){
+      requestAnimationFrame(function(){
+        requestAnimationFrame(function(){
+          pickyScrollToTarget($note, padFinal);
+        });
+      });
+    }, 200);
+  }
+
+  function pickySmartSyncDatetimeHeights(wrap) {
+    if (!wrap || !wrap.length) { return; }
+    if (pickyIsSmartMapLayout(wrap)) { return; }
+    var $dt = wrap.find('.picky-smart-datetime, .picky-classic-datetime').first();
+    if (!$dt.length) { $dt = wrap.find('.picky-wizard .picky-wizard-datetime').first(); }
+    if (!$dt.length) { return; }
+    // Measure the visible calendar card (.picky-datepicker).
+    var $cal = $dt.find('.picky-wizard-datetime-cal .picky-datepicker').first();
+    if (!$cal.length) {
+      $cal = $dt.find('.picky-wizard-datetime-cal > .picky-calendar-left, .picky-wizard-datetime-cal > .picky-input-wrap-datepicker').first();
+    }
+    var $grid = $dt.find('.picky-slot-grid[data-slot-role="start"]').first();
+    if (!$cal.length || !$grid.length || !$grid.is(':visible')) { return; }
+    if (window.matchMedia && window.matchMedia('(max-width: 767px)').matches) {
+      $grid.css({ height: '', 'max-height': '', 'overflow-y': '', 'overflow-x': '' });
+      return;
+    }
+    var h = Math.round($cal.outerHeight() || 0);
+    if (h < 80) { return; }
+    // Keep availability note under the slots inside the calendar-aligned column.
+    var $note = $dt.find('.picky-wizard-datetime-slots .picky-smart-availability-note').first();
+    var noteH = 0;
+    if ($note.length && $note.is(':visible')) {
+      noteH = Math.round($note.outerHeight(true) || 0);
+    }
+    var gridH = Math.max(80, h - noteH);
+    $grid.css({
+      'height': gridH + 'px',
+      'max-height': gridH + 'px',
+      'overflow-y': 'auto',
+      'overflow-x': 'hidden'
+    });
+  }
+
+  function pickySyncSmartHiddenBookingTime(wrap){
+    if(!wrap || !wrap.length){ return ''; }
+    var $fake = wrap.find('select#picky_booking_time_fake');
+    var tm = ($fake.val() || '').toString();
+    if(!tm){
+      /* Do not blank a still-valid hidden/locked time when the visible select
+         was emptied by a slot-options rebuild. */
+      tm = (wrap.find('input#picky_booking_time').val()
+        || wrap.data('pickyLockedBookingTime')
+        || '').toString();
+      if(tm && $fake.length){
+        pickyEnsureStartTimeOption(wrap, $fake, tm);
+      }
+    } else {
+      wrap.find('input#picky_booking_time').val(tm);
+      pickyLockSmartBookingTime(wrap, tm);
+    }
+    return (wrap.find('input#picky_booking_time').val() || tm || '').toString();
+  }
+
+  function pickySyncSmartMapBookButton(wrap){
+    if(!pickyIsSmartMapLayout(wrap)){ return; }
+    var $btn = wrap.find('.picky-smart-map-actions .picky-selection-tray-book-btn').first();
+    if(!$btn.length){ return; }
+    var hasDate = !!(wrap.find('#picky_booking_date').val() || wrap.find('.picky-smart-map-date-input').val());
+    var hasTime = !!(pickyGetSmartBookingTime(wrap) || wrap.find('#picky_booking_time_fake').val());
+    var items = pickyGetSelectedItems(wrap);
+    var ready = hasDate && hasTime && items.length > 0;
+    $btn.prop('disabled', !ready).attr('aria-disabled', ready ? 'false' : 'true');
+    wrap.find('.picky-smart-map-actions').toggleClass('is-ready', ready).toggleClass('has-selection', items.length > 0);
+  }
+
+  function pickySyncSmartTimeNativeEmptyClass($sel){
+    if(!$sel || !$sel.length || !$sel.hasClass('picky-smart-time-native')){ return; }
+    $sel.toggleClass('picky-time-native-empty', !$sel.val());
+  }
+
+  function pickyWizardInit(wrap) {
+    if (!pickyBookingFormUsesStepFlow(wrap)) { return; }
+    var $wiz = pickyWizardRoot(wrap);
+    var start = parseInt($wiz.attr('data-picky-start-step'), 10);
+    if (isNaN(start) || start < 1) { start = 1; }
+    // Smart: date/time already set outside → land on services (step 2).
+    if (wrap.hasClass('picky-tables-wrap-second') || $wiz.closest('form').attr('data-picky-wizard-smart') === '1') {
+      start = 2;
+      var dt = (wrap.find('#picky_booking_date').val() || '').toString();
+      var tm = pickyGetSmartBookingTime(wrap);
+      var $chip = $wiz.find('.picky-booking-datetime-chip');
+      if ($chip.length) {
+        $chip.addClass('picky-chip-visible');
+        $chip.find('.picky-chip-date').text(dt);
+        $chip.find('.picky-chip-time').text(tm);
+      }
+    }
+    pickyWizardGo(wrap, start);
+    // Prefer server slot hints over painting the full select (avoids flash).
+    if (pickyWrapUsesSlotHints(wrap) && pickyBookingFormUsesStepFlow(wrap)) {
+      /* Remember map/form start BEFORE clearing wizard selects. */
+      var stInit = (typeof pickyGetSmartBookingTime === 'function' ? pickyGetSmartBookingTime(wrap) : '')
+        || (typeof pickyGetWizardStartTime === 'function' ? pickyGetWizardStartTime(wrap) : '')
+        || (wrap.find('select#picky_booking_time_fake').val() || '').toString()
+        || (wrap.data('pickyLockedBookingTime') || '').toString();
+      if (stInit) {
+        pickyLockSmartBookingTime(wrap, stInit);
+        wrap.find('input#picky_booking_time').val(stInit);
+      }
+      pickyClearWizardTimeSelectOptions(wrap);
+      if (wrap.find('#picky_booking_date').val()) {
+        /* Always pass the known start so hints refresh does not wipe the clock. */
+        pickyFetchIntervalSlotHints(wrap, stInit);
+      } else {
+        pickySlotGridShowIdle(wrap);
+      }
+    } else {
+      pickySyncAllSlotGrids(wrap);
+    }
+    setTimeout(function(){ pickySmartSyncDatetimeHeights(wrap); }, 50);
   }
 
   /** Default / Smart / Simple forms that use the multi-step wizard markup. */
@@ -2024,7 +2714,15 @@
 
     try {
       var $active = $wiz.find('.picky-wizard-step.is-active').first();
-      if ($active.length && !instant) {
+      /* Item click → reInitForm → reset wizard while the popup is still closed.
+         Scrolling to that hidden step jumps the page to the top — skip until open. */
+      var formOpen = false;
+      try {
+        formOpen = $('body').hasClass('picky-booking-modal-open')
+          || wrap.find('.picky-form-booking').first().is(':visible')
+          || wrap.find('.picky-smart-booking-overlay[aria-hidden="false"]').length > 0;
+      } catch (eOpen) {}
+      if ($active.length && !instant && formOpen) {
         pickyScrollToTarget($active, pickyScrollPadWithAdminBar(12));
       }
     } catch (eScroll) {}
@@ -3750,17 +4448,103 @@
 
   /* ===== End multi-select state management ===== */
 
+  function pickyTrayHostKey(wrap) {
+    var key = (wrap.attr('data-picky-tray-host') || '').toString();
+    if (!key) {
+      key = (wrap.attr('id') || '').toString();
+      if (!key) {
+        key = 'picky-tray-host-' + String(Date.now()) + '-' + Math.floor(Math.random() * 1e6);
+      }
+      wrap.attr('data-picky-tray-host', key);
+    }
+    return key;
+  }
+
+  function pickyFindSelectionTray(wrap) {
+    if (!wrap || !wrap.length) { return $(); }
+    var key = pickyTrayHostKey(wrap);
+    var $tray = wrap.find('.picky-selection-tray').first();
+    if (!$tray.length) {
+      $tray = $('.picky-selection-tray[data-picky-tray-for="' + key + '"]').first();
+    }
+    return $tray;
+  }
+
+  function pickyResolveTrayWrap($from) {
+    var $tray = $from.closest('.picky-selection-tray');
+    var key = ($tray.attr('data-picky-tray-for') || '').toString();
+    if (key) {
+      var $byHost = $('.picky-tables-wrap[data-picky-tray-host="' + key + '"]').first();
+      if ($byHost.length) { return $byHost; }
+      var el = document.getElementById(key);
+      if (el) { return $(el); }
+    }
+    return $from.closest('.picky-tables-wrap');
+  }
+
+  /**
+   * Classic tray uses position:fixed. Portal it to <body> so Playground/theme
+   * transform/filter on ancestors cannot trap or clip it off-screen.
+   */
+  function pickyPortalSelectionTray(wrap, $tray) {
+    if (!$tray || !$tray.length) { return $tray; }
+    if (pickyIsSmartMapLayout(wrap)) { return $tray; }
+    var key = pickyTrayHostKey(wrap);
+    $tray.attr('data-picky-tray-for', key);
+    if ($tray.parent()[0] !== document.body) {
+      $tray.appendTo(document.body);
+    }
+    return $tray;
+  }
+
+  /**
+   * Portaled tray is position:fixed to the viewport. Keep it inside the canvas:
+   * once the canvas bottom scrolls above the viewport bottom, the tray stops at
+   * the canvas bottom (sticky-like), and stays horizontally centred on the canvas.
+   */
+  function pickyClampSelectionTray($tray) {
+    var trays = $tray && $tray.length ? $tray.toArray() : document.querySelectorAll('body > .picky-selection-tray');
+    for (var i = 0; i < trays.length; i++) {
+      var t = trays[i];
+      if (t.parentNode !== document.body || t.style.display === 'none') { continue; }
+      var wrap = pickyResolveTrayWrap($(t));
+      if (!wrap || !wrap.length) { continue; }
+      var canvas = wrap.find('> .picky-relative').get(0) || wrap.get(0);
+      var r = canvas.getBoundingClientRect();
+      var vh = window.innerHeight || document.documentElement.clientHeight;
+      var gap = window.matchMedia && window.matchMedia('(max-width: 540px)').matches ? 16 : 28;
+      var bottom = Math.max(gap, vh - r.bottom + gap);
+      t.style.setProperty('bottom', Math.round(bottom) + 'px', 'important');
+      if (window.innerWidth > 540) {
+        t.style.setProperty('left', Math.round(r.left + r.width / 2) + 'px', 'important');
+      } else {
+        t.style.removeProperty('left');
+      }
+    }
+  }
+
+  var pickyTrayClampRaf = 0;
+  $(window).on('scroll resize', function() {
+    if (pickyTrayClampRaf) { return; }
+    pickyTrayClampRaf = requestAnimationFrame(function() {
+      pickyTrayClampRaf = 0;
+      pickyClampSelectionTray();
+    });
+  });
+
   /**
    * Update the sticky selection tray for the smart layout.
    * Shows item count + cheapest-service-based total and reveals/hides the tray.
    */
   function pickyUpdateSelectionTray(wrap) {
     var items = pickyGetSelectedItems(wrap);
-    var $tray = wrap.find('.picky-selection-tray');
+    var $tray = pickyFindSelectionTray(wrap);
     if (!$tray.length) return;
 
     if (pickyIsSmartMapLayout(wrap)) {
       pickyInitSmartMapDock(wrap);
+    } else {
+      $tray = pickyPortalSelectionTray(wrap, $tray);
     }
 
     var currency = wrap.find('.picky-form-booking').data('currency') || '';
@@ -3774,11 +4558,11 @@
             || (pickyI18n.select_on_map ? String(pickyI18n.select_on_map) : '')
         );
         $tot.hide();
-        $tray.addClass('is-visible').css('display', 'flex');
+        $tray.addClass('is-visible').stop(true, true).css({ display: 'flex', opacity: 1 });
         pickySyncSmartMapBookButton(wrap);
         return;
       }
-      $tray.removeClass('is-visible').stop(true, true).fadeOut(160);
+      $tray.removeClass('is-visible').stop(true, true).css('opacity', 1).hide();
       return;
     }
 
@@ -3817,19 +4601,23 @@
       $tot.hide();
     }
 
+    /* Force opacity:1 — jQuery fadeIn is a no-op when display is already
+       block/flex but opacity was left at 0 by a prior fadeOut/stop. */
     $tray.addClass('is-visible');
     if (pickyIsSmartMapLayout(wrap)) {
-      $tray.stop(true, true).css('display', 'flex');
+      $tray.stop(true, true).css({ display: 'flex', opacity: 1 });
       pickySyncSmartMapBookButton(wrap);
     } else {
-      $tray.stop(true, true).fadeIn(200);
+      $tray.stop(true, true).css({ display: 'block', opacity: 1, visibility: 'visible' }).show();
+      pickyClampSelectionTray($tray);
     }
   }
 
   /* "Book Now" in the selection tray → open the form popup (or in-flow panel on mobile classic) */
   $(document).on('click', '.picky-selection-tray-book-btn', function() {
     if($(this).prop('disabled')){ return; }
-    var wrap = $(this).closest('.picky-tables-wrap');
+    var wrap = pickyResolveTrayWrap($(this));
+    if (!wrap || !wrap.length) { return; }
     var items = pickyGetSelectedItems(wrap);
     if (items.length === 0) return;
 
@@ -3866,8 +4654,8 @@
       pickyWizardInit(wrap);
     }
 
-    // Hide the tray while the form is open
-    wrap.find('.picky-selection-tray').fadeOut(120);
+    // Hide the tray while the form is open (clear opacity so next show is not stuck at 0)
+    pickyFindSelectionTray(wrap).stop(true, true).css('opacity', 1).hide();
 
     // All layouts: open the centered overlay. Classic used to drop the form under the canvas on phones.
     var $ov = wrap.find('.picky-smart-booking-overlay');
@@ -3949,7 +4737,10 @@
       wrap.find('.picky-send-booking').removeClass('picky-sended-error');
 
       if(wrap.hasClass('picky-tables-wrap-default')){
-        reInitForm($(this), wrap.find('.picky-datepicker'), wrap);
+        // Show tray even if datepicker re-init throws (missing attrs / empty node).
+        try {
+          reInitForm($(this), wrap.find('.picky-datepicker'), wrap);
+        } catch (eReInit) {}
 
         // Classic layout: show tray instead of opening the popup form immediately,
         // so the user can select more items before opening the form.
@@ -4015,6 +4806,7 @@
     }
     pickyClearSmartMobileCanvasTableSummary(wrap);
     pickyShowTimeLimitNotice(wrap, null);
+    pickyResetBookingSuccess(wrap);
     wrap.find('.picky-form-booking').find('#picky_booking_id').val('');
     wrap.find('.picky-form-booking').find('#picky_booking_seats').val('');
     wrap.find('.picky-form-booking').find('#picky_booking_unique').val('');
@@ -4023,8 +4815,6 @@
     }
     wrap.find('.picky-form-booking').fadeOut(100);
     wrap.find('.picky-form-thx').fadeOut(100);
-    wrap.find('.picky-form-thx').find('.picky-mail-warning').remove();
-    wrap.find('.picky-form-thx').find('.picky-time-limit-thx').remove();
     wrap.find('.picky-form-back').fadeOut(100);
     wrap.find('.picky-smart-booking-overlay').attr('aria-hidden', 'true');
     pickySetBookingModalOpen(false);
@@ -4618,49 +5408,14 @@
             wrap.find('.picky-form-booking').find('#picky_booking_time_to').val('');
             pickyApplyOnceEvent(wrap);
 
-            if(element.length > 0){ // not mob
-              hideOption(wrap, time, date, element);
-
-              wrap.find('.picky-datepicker').datepicker( "setDate", null );
-              wrap.find('.picky-form-booking').fadeOut(100, function(){
-                if(json.mail_warning){
-                  wrap.find('.picky-form-thx').find('.picky-form-thx-title').after('<p class="picky-mail-warning" style="color:#c00;margin-top:10px;">' + json.mail_warning + '</p>');
-                }
-                if(json.time_limit_until){
-                  var tlMsg = (pickyI18n && pickyI18n.time_limit_notice)
-                    ? pickyI18n.time_limit_notice.replace('%s', json.time_limit_until)
-                    : '⚠️ Your visit time was adjusted to end at ' + json.time_limit_until + ' due to an upcoming reservation.';
-                  wrap.find('.picky-form-thx').find('.picky-form-thx-title').after('<p class="picky-time-limit-thx" style="color:#b45000;margin-top:10px;font-weight:bold;">' + tlMsg + '</p>');
-                }
-                wrap.find('.picky-selection-tray').hide();
-                wrap.find('.picky-form-thx').fadeIn(100);
-                wrap.find('.picky-form-booking').find('#picky_booking_time').closest('.picky-input-wrap').hide();
-                wrap.find('.picky-form-booking').find('#picky_booking_time_to').closest('.picky-input-wrap').hide();
-              });
-            } else { // mob
-              hideOption(wrap, time, date, '');
-
-              wrap.find('.picky-datepicker').datepicker( "setDate", null );
-              if(!wrap.hasClass("picky-tables-wrap-second--omitted")){
-                wrap.find('.picky-form-back').fadeIn(100);
-                pickySetBookingModalOpen(true);
-              }
-              if(json.mail_warning){
-                wrap.find('.picky-form-thx').find('.picky-form-thx-title').after('<p class="picky-mail-warning" style="color:#c00;margin-top:10px;">' + json.mail_warning + '</p>');
-              }
-              if(json.time_limit_until){
-                var tlMsgMob = (pickyI18n && pickyI18n.time_limit_notice)
-                  ? pickyI18n.time_limit_notice.replace('%s', json.time_limit_until)
-                  : '⚠️ Your visit time was adjusted to end at ' + json.time_limit_until + ' due to an upcoming reservation.';
-                wrap.find('.picky-form-thx').find('.picky-form-thx-title').after('<p class="picky-time-limit-thx" style="color:#b45000;margin-top:10px;font-weight:bold;">' + tlMsgMob + '</p>');
-              }
-              wrap.find('.picky-form-booking').fadeOut(100, function(){
-                wrap.find('.picky-selection-tray').hide();
-                wrap.find('.picky-form-thx').fadeIn(100);
-                wrap.find('.picky-form-booking').find('#picky_booking_time').closest('.picky-input-wrap').hide();
-                wrap.find('.picky-form-booking').find('#picky_booking_time_to').closest('.picky-input-wrap').hide();
-              });
-            }
+            hideOption(wrap, time, date, element.length > 0 ? element : '');
+            wrap.find('.picky-datepicker').datepicker( "setDate", null );
+            wrap.find('.picky-form-booking').find('#picky_booking_time').closest('.picky-input-wrap').hide();
+            wrap.find('.picky-form-booking').find('#picky_booking_time_to').closest('.picky-input-wrap').hide();
+            pickyShowBookingSuccess(wrap, {
+              mail_warning: json.mail_warning || '',
+              time_limit_until: json.time_limit_until || ''
+            });
 
           }
           self.removeClass('picky-sended');

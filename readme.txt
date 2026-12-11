@@ -5,7 +5,7 @@ Tags: table booking, floor plan, seat map, restaurant reservation, visual bookin
 Requires at least: 5.8
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.0.29
+Stable tag: 1.0.36
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -106,8 +106,37 @@ No. Every feature listed as free works without a license key or time limit. Pro 
 
 == Changelog ==
 
-= 1.0.29 =
-* Fix frontend floor-plan scaling when the canvas wrapper width is measured too narrow (map no longer collapses to a strip on the left).
+= 1.0.36 =
+* Faster admin dashboard: order stats are aggregated in SQL instead of loading every order, and booking lists prime post/meta caches in one query.
+* Calendar tab loads on demand instead of being pre-rendered hidden on every dashboard load.
+* Admin menu icon CSS is printed in the head, so the icon no longer flashes at full size while the page loads.
+* Sticky Book Now tray stays inside the floor plan: it stops at the canvas bottom when scrolling and stays centred on the canvas.
+* One-time events: availability and guest avatars now load even while the time select is being refreshed.
+* Busy items are greyed and blurred including their ID and label, so they no longer look free.
+* Layout builder: "Temporary hold while booking" and "Time until free" shown as Pro-only previews (disabled, nothing saved).
+* Clearer default consent text on the booking form.
+* Updated translation template (.pot).
+
+= 1.0.35 =
+* Fix sticky Book Now tray in Live Preview: harden datepicker re-init, portal tray to body, keep Book Now wired after portal.
+
+= 1.0.34 =
+* Fix sticky Book Now tray not appearing after selecting map items (opacity / canvas wrap).
+* Stop page jumping to the top when selecting items before the booking form opens.
+* Show the floor plan in mobile-canvas mode on small screens.
+
+= 1.0.33 =
+* Show a universal in-modal booking success screen (check icon + “You’re all set!”) instead of a separate “call you back” thank-you popup.
+
+= 1.0.32 =
+* Fix booking popup centering: restore full-viewport overlay shell (Lite was missing it) and stop modal animation from overriding transform.
+
+= 1.0.31 =
+* Restore missing frontend helpers so the selection tray (price + Book Now) appears after choosing map items.
+
+
+= 1.0.30 =
+* Fix broken frontend map: remove an orphaned CSS keyframe fragment that prevented `.picky-element { position: absolute }` from parsing (elements stacked as full-width blocks).
 
 = 1.0.28 =
 * Fix frontend map crash: define missing pickyShowPaymentReturnNotice so the booking canvas can initialize.

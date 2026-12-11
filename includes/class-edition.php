@@ -3,8 +3,8 @@
  * Edition flags for PickyBooking (WordPress.org free build).
  *
  * WP.org guideline #5 (no trialware): Pro-only capabilities are omitted from this
- * build entirely — they are not present as locked/paid unlocks. Soft upsell links
- * and disabled UI stubs pointing to the commercial product are allowed on admin pages.
+ * build — Lite shows upsell stubs (badge + Go Pro link) with no working Pro forms.
+ * Real Pro configuration ships only in the separate commercial plugin.
  *
  * @package Picky
  */
